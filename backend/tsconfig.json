@@ -6,7 +6,6 @@
             "ES2020"
         ],
         "outDir": "./dist",
-        "rootDir": "./src",
         "strict": true,
         "esModuleInterop": true,
         "skipLibCheck": true,
@@ -26,7 +25,12 @@
     ],
     "exclude": [
         "node_modules",
-        "dist",
-        "**/*.test.ts"
-    ]
+        "dist"
+    ],
+    "ts-node": {
+        "transpileOnly": true,
+        "compilerOptions": {
+            "module": "commonjs"
+        }
+    }
 }
