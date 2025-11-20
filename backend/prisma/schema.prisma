@@ -1,0 +1,237 @@
+// This is your Prisma schema file
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User Model
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  fullName      String   @map("full_name")
+  role          UserRole @default(USER)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  contractsCreated      Contract[]   @relation("ContractCreator")
+  contractsSettled      Contract[]   @relation("ContractSettler")
+  transactionsCreated   Transaction[] @relation("TransactionCreator")
+  settlementsCreated    Settlement[] @relation("SettlementCreator")
+  settlementsUnlocked   Settlement[] @relation("SettlementUnlocker")
+  tasksCompleted        Task[]       @relation("TaskCompleter")
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+// Contract Model
+model Contract {
+  id                String   @id @default(uuid())
+  contractNumber    String   @unique @map("contract_number")
+  name              String
+  clientName        String   @map("client_name")
+  description       String?
+  contractTotal     Decimal  @map("contract_total") @db.Decimal(15, 2)
+  
+  // Financial calculations (computed, stored for performance)
+  rBase             Decimal  @default(0) @map("r_base") @db.Decimal(15, 2)
+  totalIncome       Decimal  @default(0) @map("total_income") @db.Decimal(15, 2)
+  totalExpense      Decimal  @default(0) @map("total_expense") @db.Decimal(15, 2)
+  
+  // Four Key Profit Metrics (live)
+  unallocatedGrossProfit  Decimal @default(0) @map("unallocated_gross_profit") @db.Decimal(15, 2)
+  unallocatedNetProfit    Decimal @default(0) @map("unallocated_net_profit") @db.Decimal(15, 2)
+  contractGrossProfit     Decimal @default(0) @map("contract_gross_profit") @db.Decimal(15, 2)
+  contractNetProfit       Decimal @default(0) @map("contract_net_profit") @db.Decimal(15, 2)
+  
+  // Bonus Fields (live)
+  bonusPool                 Decimal @default(0) @map("bonus_pool") @db.Decimal(15, 2)
+  standardAllocationRatio   Decimal @default(0) @map("standard_allocation_ratio") @db.Decimal(5, 4)
+  actualAllocationRatio     Decimal @default(0) @map("actual_allocation_ratio") @db.Decimal(5, 4)
+  companyBonus              Decimal @default(0) @map("company_bonus") @db.Decimal(15, 2)
+  employeeBonus             Decimal @default(0) @map("employee_bonus") @db.Decimal(15, 2)
+  
+  // Locked Fields (settlement snapshot)
+  isSettled            Boolean   @default(false) @map("is_settled")
+  lockedNetProfit      Decimal?  @map("locked_net_profit") @db.Decimal(15, 2)
+  lockedCompanyBonus   Decimal?  @map("locked_company_bonus") @db.Decimal(15, 2)
+  lockedEmployeeBonus  Decimal?  @map("locked_employee_bonus") @db.Decimal(15, 2)
+  settledAt            DateTime? @map("settled_at")
+  settledByUserId      String?   @map("settled_by_user_id")
+  
+  // Status & Health
+  status      ContractStatus @default(DRAFT)
+  health      HealthStatus   @default(GREEN)
+  
+  // Periodic settlement flag (for ads/customer service contracts)
+  requiresPeriodicSettlement Boolean @default(false) @map("requires_periodic_settlement")
+  
+  // Metadata
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdByUserId   String   @map("created_by_user_id")
+
+  // Relations
+  createdBy         User          @relation("ContractCreator", fields: [createdByUserId], references: [id])
+  settledBy         User?         @relation("ContractSettler", fields: [settledByUserId], references: [id])
+  transactions      Transaction[] @relation("ContractTransactions")
+  relatedTransfers  Transaction[] @relation("RelatedContractTransfers")
+  settlements       Settlement[]
+  tasks             Task[]
+
+  @@index([status])
+  @@index([health])
+  @@index([createdByUserId])
+  @@map("contracts")
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING
+  ACTIVE
+  CLOSED
+  SETTLED
+}
+
+enum HealthStatus {
+  GREEN
+  YELLOW
+  RED
+}
+
+// Transaction Model
+model Transaction {
+  id                  String          @id @default(uuid())
+  transactionDate     DateTime        @map("transaction_date")
+  description         String
+  transactionType     TransactionType @map("transaction_type")
+  amount              Decimal         @db.Decimal(15, 2)
+  category            String?
+  
+  // Relations
+  contractId          String          @map("contract_id")
+  contract            Contract        @relation("ContractTransactions", fields: [contractId], references: [id], onDelete: Cascade)
+  
+  // For cross-contract transfers
+  relatedContractId   String?         @map("related_contract_id")
+  relatedContract     Contract?       @relation("RelatedContractTransfers", fields: [relatedContractId], references: [id])
+  
+  // Metadata
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+  createdByUserId     String          @map("created_by_user_id")
+  createdBy           User            @relation("TransactionCreator", fields: [createdByUserId], references: [id])
+
+  @@index([contractId])
+  @@index([transactionDate])
+  @@index([transactionType])
+  @@map("transactions")
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  REFUND
+  INTERNAL_TRANSFER
+  CROSS_CONTRACT_TRANSFER
+}
+
+// BonusRule Model
+model BonusRule {
+  id                  String   @id @default(uuid())
+  ruleName            String   @map("rule_name")
+  description         String?
+  profitThresholdMin  Decimal? @map("profit_threshold_min") @db.Decimal(15, 2)
+  profitThresholdMax  Decimal? @map("profit_threshold_max") @db.Decimal(15, 2)
+  standardRatio       Decimal  @map("standard_ratio") @db.Decimal(5, 4)
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("bonus_rules")
+}
+
+// Settlement Model
+model Settlement {
+  id                  String         @id @default(uuid())
+  contractId          String         @map("contract_id")
+  contract            Contract       @relation(fields: [contractId], references: [id])
+  settlementType      SettlementType @map("settlement_type")
+  
+  // Snapshot fields
+  snapshotRBase       Decimal        @map("snapshot_r_base") @db.Decimal(15, 2)
+  snapshotNetProfit   Decimal        @map("snapshot_net_profit") @db.Decimal(15, 2)
+  snapshotCompanyBonus Decimal       @map("snapshot_company_bonus") @db.Decimal(15, 2)
+  snapshotEmployeeBonus Decimal      @map("snapshot_employee_bonus") @db.Decimal(15, 2)
+  
+  // Settlement metadata
+  settledAt           DateTime       @map("settled_at")
+  settledByUserId     String         @map("settled_by_user_id")
+  settledBy           User           @relation("SettlementCreator", fields: [settledByUserId], references: [id])
+  
+  // Unlock metadata
+  unlockedAt          DateTime?      @map("unlocked_at")
+  unlockedByUserId    String?        @map("unlocked_by_user_id")
+  unlockedBy          User?          @relation("SettlementUnlocker", fields: [unlockedByUserId], references: [id])
+  unlockReason        String?        @map("unlock_reason")
+  
+  createdAt           DateTime       @default(now()) @map("created_at")
+
+  @@index([contractId])
+  @@map("settlements")
+}
+
+enum SettlementType {
+  FINAL
+  PERIODIC
+}
+
+// Task Model
+model Task {
+  id                String     @id @default(uuid())
+  taskType          TaskType   @map("task_type")
+  title             String
+  description       String?
+  status            TaskStatus @default(PENDING)
+  
+  // Relations
+  contractId        String?    @map("contract_id")
+  contract          Contract?  @relation(fields: [contractId], references: [id])
+  
+  dueDate           DateTime?  @map("due_date")
+  completedAt       DateTime?  @map("completed_at")
+  completedByUserId String?    @map("completed_by_user_id")
+  completedBy       User?      @relation("TaskCompleter", fields: [completedByUserId], references: [id])
+  
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([dueDate])
+  @@index([contractId])
+  @@map("tasks")
+}
+
+enum TaskType {
+  SETTLEMENT_AUDIT
+  PERIODIC_SETTLEMENT
+  CUSTOM
+}
+
+enum TaskStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
