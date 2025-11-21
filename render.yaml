@@ -4,6 +4,7 @@ services:
     name: solo-business-backend
     env: node
     region: singapore
+    plan: free  # 使用免費層級
     buildCommand: cd backend && npm install && npx prisma generate && npx prisma migrate deploy
     startCommand: cd backend && npm run start
     healthCheckPath: /api/health
@@ -25,4 +26,5 @@ databases:
   # PostgreSQL Database
   - name: solo-business-db
     databaseName: solobusiness
+    plan: free  # 使用免費層級
     region: singapore
