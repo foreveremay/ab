@@ -4,6 +4,18 @@ A comprehensive full-stack web application for managing business contracts, fina
 
 ---
 
+## 🚀 Quick Deploy
+
+Deploy this application to the cloud in minutes:
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/foreveremay/ab)
+&nbsp;&nbsp;
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/foreveremay/ab&project-name=solo-business-frontend&root-directory=frontend&env=VITE_API_URL&envDescription=Backend%20API%20URL)
+
+**📖 Deployment Guide:** See [`ONE_CLICK_DEPLOY.md`](./ONE_CLICK_DEPLOY.md) for step-by-step instructions.
+
+---
+
 ## 🎯 Overview
 
 This system replaces manual spreadsheets and fragmented tools with a **unified, automated platform** for:
